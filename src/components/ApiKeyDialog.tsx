@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, apiKey } from "../lib/api";
+import { api, apiKey, isStatic } from "../lib/api";
 
 /** Fenêtre de saisie de la clé d'API Claude, conservée dans le navigateur. */
 export default function ApiKeyDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
@@ -68,7 +68,9 @@ export default function ApiKeyDialog({ onClose, onSaved }: { onClose: () => void
           </label>
           {state.text && <p className={`hint ${state.kind === "ok" ? "ok" : "err"}`}>{state.text}</p>}
           <p className="hint">
-            La clé est conservée uniquement dans ce navigateur et transmise au serveur de l'application à chaque requête IA. Elle n'est jamais enregistrée côté serveur. Laissez le champ vide pour revenir au mode démonstration ou à la clé du serveur.
+            {isStatic
+              ? "La clé est conservée uniquement dans ce navigateur et envoyée directement à l'API Anthropic. Utilisez de préférence une clé dédiée avec une limite de dépense. Laissez le champ vide pour revenir au mode démonstration."
+              : "La clé est conservée uniquement dans ce navigateur et transmise au serveur de l'application à chaque requête IA. Elle n'est jamais enregistrée côté serveur. Laissez le champ vide pour revenir au mode démonstration ou à la clé du serveur."}
           </p>
         </div>
         <footer>

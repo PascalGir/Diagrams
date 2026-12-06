@@ -22,10 +22,14 @@ export class AnthropicProvider implements AIProvider {
   readonly name: string;
   private client: Anthropic;
 
-  constructor(opts: { apiKey?: string; model?: string } = {}) {
-    this.model = opts.model || process.env.AI_MODEL || "claude-opus-5-5";
-    // Clé fournie par l'utilisateur depuis l'interface, sinon configuration du serveur
-    this.client = opts.apiKey ? new Anthropic({ apiKey: opts.apiKey }) : new Anthropic();
+  constructor(opts: { apiKey?: string; model?: string; browser?: boolean } = {}) {
+    const env = typeof process !== "undefined" ? process.env : {};
+    this.model = opts.model || env.AI_MODEL || "claude-opus-5-5";
+    // Clé fournie par l'utilisateur depuis l'interface, sinon configuration du serveur.
+    // En mode site statique, l'appel part directement du navigateur avec la clé de l'utilisateur.
+    this.client = opts.apiKey
+      ? new Anthropic({ apiKey: opts.apiKey, dangerouslyAllowBrowser: Boolean(opts.browser) })
+      : new Anthropic();
     this.name = `anthropic:${this.model}${opts.apiKey ? " (clé utilisateur)" : ""}`;
   }
 

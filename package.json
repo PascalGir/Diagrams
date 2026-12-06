@@ -9,6 +9,8 @@
     "dev:web": "vite",
     "dev:server": "tsx watch server/index.ts",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build:static": "VITE_STATIC=true vite build",
+    "preview:static": "VITE_STATIC=true vite",
     "start": "NODE_ENV=production tsx server/index.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
