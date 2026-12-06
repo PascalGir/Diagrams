@@ -16,6 +16,14 @@ Application web qui transforme la description textuelle d'un processus métier e
 | Sauvegarde | Processus enregistrés dans le navigateur (Ctrl+S), réouverture, **versions nommées** avec restauration. |
 | Export | BPMN 2.0 XML (compatible Camunda Modeler, bpmn.io, Bizagi…), SVG, PNG, PDF. |
 
+## En ligne
+
+Version publiée : **https://pascalgir.github.io/Diagrams/** (déployée automatiquement par GitHub Actions à chaque mise à jour de `main`).
+
+Sur cette version statique, il n'y a pas de serveur : l'IA est appelée directement depuis le navigateur avec la clé saisie dans « Clé IA » (conservée dans le navigateur). Sans clé, le mode démonstration s'applique.
+
+Construction locale de la version statique : `VITE_BASE=/Diagrams/ npm run build:static`.
+
 ## Démarrage
 
 Prérequis : Node.js 20 ou plus.
