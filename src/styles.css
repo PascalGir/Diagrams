@@ -348,3 +348,11 @@ h4 { font-size: 13px; margin: 8px 0 4px; color: var(--muted); text-transform: up
   .hide-mobile { display: none !important; }
   .canvas-tools { top: auto; bottom: 12px; right: 8px; }
 }
+
+.small-modal { width: min(520px, 100%); height: auto; }
+.hint.err { color: var(--err); }
+.key-btn { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
+.dot.on { background: var(--ok); }
+.demo-banner { background: #fff4e6; border: 1px solid #ffd8a8; color: #8a4b08; border-radius: 8px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+.demo-banner .btn { align-self: flex-start; }

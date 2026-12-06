@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyOperations, op } from "../shared/operations";
 import { checkStructure } from "../shared/quality";
 import type { Operation, ProcessModel, QualityIssue } from "../shared/process";
+import ApiKeyDialog from "./components/ApiKeyDialog";
 import AssistantPanel, { describeOp, type ChatItem } from "./components/AssistantPanel";
 import Editor, { type EditorHandle } from "./components/Editor";
 import InputPanel, { type GenerationInfo } from "./components/InputPanel";
@@ -9,7 +10,7 @@ import PreviewViewer from "./components/PreviewViewer";
 import PropertiesPanel from "./components/PropertiesPanel";
 import QualityPanel from "./components/QualityPanel";
 import VersionsPanel from "./components/VersionsPanel";
-import { api } from "./lib/api";
+import { api, apiKey } from "./lib/api";
 import { download, fileName, svgToPdf, svgToPng } from "./lib/export";
 import { newDoc, store, uid, type ProcessDoc, type Version } from "./lib/storage";
 import { fromBpmnXml, toBpmnXml } from "./model/bpmnXml";
@@ -45,6 +46,7 @@ export default function App() {
   const [busy, setBusy] = useState<null | "generate" | "assist" | "review">(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const [provider, setProvider] = useState<string>("…");
+  const [keyOpen, setKeyOpen] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [chat, setChat] = useState<ChatItem[]>([]);
   const [undoStack, setUndoStack] = useState<string[]>([]);
@@ -64,11 +66,15 @@ export default function App() {
     window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), error ? 6000 : 3000);
   }, []);
 
-  useEffect(() => {
+  const refreshProvider = useCallback(() => {
     api
       .health()
       .then((h) => setProvider(h.provider))
       .catch(() => setProvider("serveur indisponible"));
+  }, []);
+
+  useEffect(() => {
+    refreshProvider();
     if (window.innerWidth < 1100) setRightOpen(false);
     if (window.innerWidth < 760) setLeftOpen(false);
   }, []);
@@ -407,6 +413,10 @@ export default function App() {
         </div>
         <input className="doc-title" value={doc.title} placeholder="Processus sans titre" onChange={(e) => patchDoc({ title: e.target.value })} onBlur={(e) => changeTitle(e.target.value)} aria-label="Titre du processus" />
         <div className="actions">
+          <button className="btn ghost small key-btn" onClick={() => setKeyOpen(true)} type="button" title="Clé d'API Claude">
+            <span className={`dot ${provider.startsWith("anthropic") ? "on" : ""}`} />
+            <span className="hide-mobile">Clé IA</span>
+          </button>
           <span className={`save-state ${dirty ? "dirty" : ""}`}>{dirty ? "Non enregistré" : "Enregistré"}</span>
           <button className="btn ghost small hide-mobile" onClick={newProcess} type="button">
             Nouveau
@@ -449,6 +459,16 @@ export default function App() {
           ))}
         </nav>
         <div hidden={tab !== "input"} className="tab-content">
+          {provider === "offline" && (
+            <div className="panel-body" style={{ paddingBottom: 0 }}>
+              <div className="demo-banner">
+                Mode démonstration : l'analyse est simplifiée et l'assistant limité. Saisissez votre clé d'API Claude pour utiliser l'IA.
+                <button className="btn primary small" onClick={() => setKeyOpen(true)} type="button">
+                  Saisir ma clé d'API
+                </button>
+              </div>
+            </div>
+          )}
           <InputPanel
             doc={doc}
             onDocChange={patchDoc}
@@ -516,7 +536,7 @@ export default function App() {
             onNew={newProcess}
           />
         </div>
-        <footer className="provider">Moteur IA : {provider}</footer>
+        <footer className="provider">Moteur IA : {provider === "offline" ? "démonstration (sans IA)" : provider}</footer>
       </aside>
 
       <main className="center">
@@ -625,6 +645,16 @@ export default function App() {
             </footer>
           </div>
         </div>
+      )}
+
+      {keyOpen && (
+        <ApiKeyDialog
+          onClose={() => setKeyOpen(false)}
+          onSaved={() => {
+            refreshProvider();
+            notify(apiKey.get() ? "Clé d'API enregistrée : l'IA Claude est activée." : "Clé d'API supprimée.");
+          }}
+        />
       )}
 
       {toast && <div className={`toast ${toast.error ? "error" : ""}`} role="status">{toast.text}</div>}

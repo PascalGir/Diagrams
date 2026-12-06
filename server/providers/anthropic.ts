@@ -22,9 +22,18 @@ export class AnthropicProvider implements AIProvider {
   readonly name: string;
   private client: Anthropic;
 
-  constructor(private model = process.env.AI_MODEL || "claude-opus-5-5") {
-    this.client = new Anthropic();
-    this.name = `anthropic:${model}`;
+  constructor(opts: { apiKey?: string; model?: string } = {}) {
+    this.model = opts.model || process.env.AI_MODEL || "claude-opus-5-5";
+    // Clé fournie par l'utilisateur depuis l'interface, sinon configuration du serveur
+    this.client = opts.apiKey ? new Anthropic({ apiKey: opts.apiKey }) : new Anthropic();
+    this.name = `anthropic:${this.model}${opts.apiKey ? " (clé utilisateur)" : ""}`;
+  }
+
+  private model: string;
+
+  /** Vérifie que la clé est valide et que le modèle est accessible. */
+  async check(): Promise<void> {
+    await this.client.models.retrieve(this.model);
   }
 
   private async ask<S extends z.ZodType>(system: string, user: string, schema: S, effort: Effort, history: Anthropic.Beta.BetaMessageParam[] = []): Promise<z.infer<S>> {

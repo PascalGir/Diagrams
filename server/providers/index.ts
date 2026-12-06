@@ -15,3 +15,9 @@ export function createProvider(): AIProvider {
   return new OfflineProvider();
 }
 export type { AIProvider };
+
+/** Fournisseur utilisant la clé saisie par l'utilisateur dans l'interface. */
+export function providerForKey(apiKey: string): AnthropicProvider {
+  return new AnthropicProvider({ apiKey });
+}
+export { AnthropicProvider };

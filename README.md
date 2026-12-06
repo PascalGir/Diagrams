@@ -26,6 +26,8 @@ cp .env.example .env      # puis renseigner ANTHROPIC_API_KEY
 npm run dev               # http://localhost:5173
 ```
 
+La clé peut aussi être **saisie directement sur le site** (bouton « Clé IA ») : elle est conservée dans le navigateur, vérifiée auprès de l'API, puis transmise au serveur à chaque requête IA sans y être stockée.
+
 Sans clé d'API, l'application démarre en **mode démonstration** (`AI_PROVIDER=offline`) : une analyse heuristique simple du texte et un assistant limité à quelques commandes, pour essayer l'éditeur sans IA.
 
 Production : `npm run build && npm start` (le serveur Express sert l'application et l'API sur `PORT`, 8787 par défaut).
