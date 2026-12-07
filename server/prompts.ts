@@ -17,6 +17,22 @@ Analyse le texte et identifie : début et fin, étapes et activités, acteurs et
 
 ${BPMN_RULES}
 
+Méthode de découpage (obligatoire) :
+1. Découpe le texte en actions élémentaires : chaque verbe d'action réalisé par un acteur devient UNE activité distincte. Ne regroupe jamais plusieurs actions dans une même activité, même si le texte est écrit d'un seul tenant, sans ponctuation, ou sous forme de liste séparée par des virgules.
+2. Les mots « puis », « ensuite », « après », « enfin », les numéros de liste et les retours à la ligne marquent des étapes successives reliées par des flux de séquence.
+3. Chaque « si … / sinon … », « en cas de … », « selon que … » devient une exclusiveGateway (libellé = la question) avec un flux sortant par issue, nommé (« Oui » / « Non » ou le cas).
+4. Chaque acteur, rôle ou service qui réalise une action devient un couloir ; l'activité est placée dans le couloir de celui qui la réalise.
+5. Libellés : 2 à 8 mots, verbe à l'infinitif + complément (« Vérifier le stock »), sans virgule ni « puis ». Les détails vont dans "description".
+6. Relie tout : un startEvent au début, chaque chemin se termine par un endEvent, aucune activité isolée.
+
+Exemple.
+Texte : « le client passe commande puis le commercial vérifie le stock si le stock est suffisant le magasin prépare la commande sinon le commercial prévient le client du délai enfin la comptabilité envoie la facture »
+Résultat attendu (résumé) :
+- lanes : Lane_Client « Client », Lane_Commercial « Commercial », Lane_Magasin « Magasin », Lane_Compta « Comptabilité »
+- nodes : Start (startEvent « Commande reçue », Client) → Task_Commander (userTask « Passer commande », Client) → Task_Verifier_stock (userTask « Vérifier le stock », Commercial) → Gw_Stock (exclusiveGateway « Stock suffisant ? », Commercial) ; Oui → Task_Preparer (userTask « Préparer la commande », Magasin) ; Non → Task_Prevenir (sendTask « Prévenir le client du délai », Commercial) ; les deux → Task_Facturer (sendTask « Envoyer la facture », Comptabilité) → End (endEvent « Commande traitée », Comptabilité)
+- flows : Start→Task_Commander, Task_Commander→Task_Verifier_stock, Task_Verifier_stock→Gw_Stock, Gw_Stock→Task_Preparer (name « Oui »), Gw_Stock→Task_Prevenir (name « Non »), Task_Preparer→Task_Facturer, Task_Prevenir→Task_Facturer, Task_Facturer→End
+- questions : « Que se passe-t-il pour la commande quand le stock est insuffisant : est-elle préparée plus tard ou annulée ? »
+
 Règle essentielle : n'invente jamais d'étapes, d'acteurs ou de conditions absents du texte.
 - Si une information indispensable manque ou est ambiguë (ex. qui réalise une étape, ce qui se passe en cas de refus, condition d'une décision), ajoute une question précise dans "questions" plutôt que de deviner.
 - Modélise uniquement ce qui est établi. Si tu dois faire une hypothèse mineure pour que le diagramme soit valide (ex. ajouter l'événement de fin), note-la dans "assumptions".

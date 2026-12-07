@@ -3,6 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { normalizeModel } from "../../shared/normalize";
 import { checkStructure } from "../../shared/quality";
+import { validateGenerated } from "../../shared/validate";
 import type {
   AssistantRequest,
   AssistantResponse,
@@ -70,14 +71,30 @@ export class AnthropicProvider implements AIProvider {
         "Réponses de l'utilisateur aux questions précédentes :\n" +
           req.answers.map((a) => `- Q : ${a.question}\n  R : ${a.answer}`).join("\n"),
       );
-    const out = await this.ask(GENERATE_SYSTEM, parts.filter(Boolean).join("\n\n"), GenerateSchema, "high");
-    const model = normalizeModel({
-      title: out.title || req.title,
-      lanes: out.lanes,
-      nodes: out.nodes,
-      flows: out.flows,
-      dataObjects: out.dataObjects,
-    });
+    const user = parts.filter(Boolean).join("\n\n");
+    let out = await this.ask(GENERATE_SYSTEM, user, GenerateSchema, "high");
+    const toModel = (o: typeof out) =>
+      normalizeModel({ title: o.title || req.title, lanes: o.lanes, nodes: o.nodes, flows: o.flows, dataObjects: o.dataObjects });
+    let model = toModel(out);
+    // Validation : si le découpage est insuffisant (ex. une seule case), seconde tentative avec les problèmes relevés.
+    const problems = validateGenerated(model, req.text);
+    if (problems.length) {
+      const retry = await this.ask(
+        GENERATE_SYSTEM,
+        "Corrige le modèle en tenant compte de ces problèmes, puis renvoie le modèle complet :\n- " + problems.join("\n- "),
+        GenerateSchema,
+        "high",
+        [
+          { role: "user", content: user },
+          { role: "assistant", content: JSON.stringify(out) },
+        ],
+      );
+      const retryModel = toModel(retry);
+      if (validateGenerated(retryModel, req.text).length <= problems.length) {
+        out = retry;
+        model = retryModel;
+      }
+    }
     return { model, summary: out.summary, questions: out.questions, assumptions: out.assumptions, provider: this.name };
   }
 

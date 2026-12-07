@@ -22,7 +22,7 @@ import type { AIProvider } from "./types";
  * et de filet de sécurité pour les tests.
  */
 const ROLE_WORDS = new Set(
-  "responsable manager managers salarié salariés employé employés collaborateur collaborateurs client clients service services rh comptabilité comptable direction directeur directrice demandeur demandeuse validateur système application équipe agent agents gestionnaire assistant assistante fournisseur fournisseurs dsi juridique achats acheteur finance support technicien technicienne commercial commerciaux secrétariat accueil magasin logistique livreur médecin patient infirmier infirmière juriste contrôleur auditeur chef".split(
+  "responsable drh daf dg pdg manager managers salarié salariés employé employés collaborateur collaborateurs client clients service services rh comptabilité comptable direction directeur directrice demandeur demandeuse validateur système application équipe agent agents gestionnaire assistant assistante fournisseur fournisseurs dsi juridique achats acheteur finance support technicien technicienne commercial commerciaux secrétariat accueil magasin logistique livreur médecin patient infirmier infirmière juriste contrôleur auditeur chef".split(
     " ",
   ),
 );
@@ -36,15 +36,67 @@ function cap(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function splitSentences(text: string): string[] {
-  return text
+/**
+ * Découpe le texte en étapes : lignes, phrases, listes numérotées (même sur une
+ * seule ligne), connecteurs (puis, ensuite, enfin, après…), flèches et
+ * énumérations séparées par des virgules. Une clause « sinon » reste attachée
+ * à son « si ».
+ */
+export function splitSentences(text: string): string[] {
+  const CONNECTORS =
+    /\s*(?:,\s*)?\b(?:puis|ensuite|enfin|après quoi|et après|par la suite|une fois (?:que |qu')?[^,]*? terminée?,?|à la suite)\b,?\s*/gi;
+  const parts = text
     .replace(/\r/g, "")
+    .replace(/\s+(?=\d{1,2}[.)]\s)/g, "\n") // « 1. … 2. … » sur une seule ligne
+    .replace(/\s*(?:→|->|=>)\s*/g, "\n")
     .split(/\n+|(?<=[.;!?])\s+/)
-    .map((s) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim())
-    .filter((s) => s.length > 2);
+    .flatMap((line) => line.split(CONNECTORS))
+    .map((x) => x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/[\s.;]+$/, "").trim())
+    .filter((x) => x.length > 2);
+
+  // Énumération par virgules (« réception de la demande, vérification…, validation… »)
+  const expanded = parts.flatMap((p) => {
+    if (/^\s*(?:et\s+)?si\b/i.test(p) || /\bsinon\b/i.test(p)) return [p];
+    const items = p.split(/\s*,\s*(?:et\s+)?|\s+et\s+(?=(?:le|la|les|l['’])\s*\S+\s+\S+)/i).filter((x) => x.split(/\s+/).length >= 2);
+    return items.length >= 3 ? items : [p];
+  });
+
+  // « sinon » rattaché au « si » précédent
+  const out: string[] = [];
+  for (const p of expanded) {
+    if (/^sinon\b/i.test(p) && out.length && /^\s*(?:et\s+)?si\b/i.test(out[out.length - 1]) && !/\bsinon\b/i.test(out[out.length - 1]))
+      out[out.length - 1] += ", " + p;
+    else out.push(p);
+  }
+  return out;
+}
+
+/** « si le stock est suffisant le magasin prépare… » : coupe à l'acteur qui suit la condition. */
+function splitConditionWithoutComma(s: string): [string, string] | null {
+  const m = s.match(/^(?:et\s+)?si\s+(.+)$/i);
+  if (!m) return null;
+  const body = m[1];
+  const re = /\s(le|la|les|l['’])\s*([\p{L}-]+)/giu;
+  let hit: RegExpExecArray | null;
+  while ((hit = re.exec(body))) {
+    if (hit.index === 0) continue;
+    if (ROLE_WORDS.has(hit[2].toLowerCase())) return [body.slice(0, hit.index).trim(), body.slice(hit.index).trim()];
+  }
+  return null;
 }
 
 function detectActor(sentence: string): { actor: string | null; rest: string } {
+  // Format conseillé « Acteur : action »
+  const colon = sentence.match(/^([^:]{2,40}?)\s*:\s*(.+)$/);
+  if (colon && colon[1].trim().split(/\s+/).length <= 4 && !/^(?:et\s+)?si\b/i.test(colon[1]))
+    return { actor: cap(colon[1].replace(/^(le|la|les|l['’])\s*/i, "")), rest: colon[2] };
+  // « Validation de la demande par le manager »
+  const by = sentence.match(/^(.+?)\s+par\s+(?:le|la|les|l['’])\s*([\p{L}-]+(?:\s+[\p{L}-]+)?)\s*$/iu);
+  if (by && ROLE_WORDS.has(by[2].split(/\s+/)[0].toLowerCase())) return { actor: cap(by[2]), rest: by[1] };
+  return detectActorPrefix(sentence);
+}
+
+function detectActorPrefix(sentence: string): { actor: string | null; rest: string } {
   const m = sentence.match(/^(?:ensuite,?\s+|puis,?\s+|enfin,?\s+|alors,?\s+)?(le|la|les|l['’]|un|une)\s*(.+)$/i);
   if (!m) return { actor: null, rest: sentence };
   const tokens = m[2].split(/\s+/);
@@ -102,9 +154,21 @@ export function heuristicGenerate(req: GenerateRequest): GenerateResponse {
   let lastGateway: ProcessNode | null = null;
   let start: ProcessNode | null = null;
 
+  let startName = "Début";
+  let endName = "Fin";
   for (const raw of sentences) {
     const s = raw.trim();
-    const cond = s.match(/^(?:et\s+)?si\s+(.+?)(?:,\s*(?:alors\s+)?|\s+alors\s+)(.+)$/i);
+    const marker = s.match(/^(déclencheur|début|départ|fin|résultat)\s*:\s*(.+)$/i);
+    if (marker) {
+      if (/^(fin|résultat)/i.test(marker[1])) endName = cap(marker[2]);
+      else startName = cap(marker[2]);
+      continue;
+    }
+    let cond: string[] | null = s.match(/^(?:et\s+)?si\s+(.+?)(?:,\s*(?:alors\s+)?|\s+alors\s+|\s*:\s*)(.+)$/i);
+    if (!cond) {
+      const split = splitConditionWithoutComma(s);
+      if (split) cond = [s, split[0], split[1]];
+    }
     const refusal = s.match(/^(?:en cas de|sinon|dans le cas contraire|si ce n'est pas le cas|en cas d['’]?)\s*(refus|rejet|désaccord|échec|non[- ]conformité|anomalie)?[ ,]*(.*)$/i);
     if (cond) {
       const { actor, rest } = detectActor(cond[2]);
@@ -112,10 +176,10 @@ export function heuristicGenerate(req: GenerateRequest): GenerateResponse {
       const gw = addNode("exclusiveGateway", cap(cond[1]) + " ?", laneOfGw);
       for (const t of tails) link(t.id, gw.id, t.label);
       if (!tails.length && !start) {
-        start = addNode("startEvent", "Début", laneOfGw);
+        start = addNode("startEvent", startName, laneOfGw);
         link(start.id, gw.id);
       }
-      const [yes, no] = cond[2].split(/[,;]\s*sinon,?\s*/i);
+      const [yes, no] = cond[2].split(/(?:[,;]\s*|\s+)sinon\s*[,:]?\s*/i);
       const yesInfo = detectActor(yes);
       if (actor) lastActor = actor;
       const task = addNode(activityType(rest), cap(yesInfo.actor ? yesInfo.rest : yes), ensureLane(yesInfo.actor ?? actor));
@@ -156,14 +220,14 @@ export function heuristicGenerate(req: GenerateRequest): GenerateResponse {
     const lane = ensureLane(actor);
     const task = addNode(activityType(s), cap(actor ? rest : s), lane);
     if (!start) {
-      start = addNode("startEvent", "Début", lane);
+      start = addNode("startEvent", startName, lane);
       link(start.id, task.id);
     }
     for (const t of tails) link(t.id, task.id, t.label);
     tails = [{ id: task.id, label: null }];
   }
   if (model.nodes.length) {
-    const end = addNode("endEvent", "Fin", model.nodes.find((x) => x.id === tails[0]?.id)?.lane ?? model.lanes[0]?.id ?? null);
+    const end = addNode("endEvent", endName, model.nodes.find((x) => x.id === tails[0]?.id)?.lane ?? model.lanes[0]?.id ?? null);
     for (const t of tails) link(t.id, end.id, t.label);
     assumptions.push("Événements de début et de fin ajoutés automatiquement.");
   } else {
