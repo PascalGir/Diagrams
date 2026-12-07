@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { ClarificationQuestion } from "../../shared/process";
 import type { ProcessDoc } from "../lib/storage";
 import { readDocument } from "../lib/importDoc";
+import { splitSentences } from "../../server/providers/offline";
 
 export interface GenerationInfo {
   summary: string;
@@ -15,6 +16,15 @@ Le manager reçoit une notification et examine la demande sous 48 heures.
 Si le manager approuve la demande, le service RH vérifie le solde de congés ; sinon le manager informe le salarié du refus et le salarié peut modifier sa demande puis la soumettre à nouveau.
 Si le solde est suffisant, le service RH enregistre les congés dans le SIRH et le système envoie une confirmation au salarié. Si le solde est insuffisant, le service RH contacte le salarié pour ajuster les dates.
 Le processus se termine lorsque les congés sont enregistrés.`;
+
+const TEMPLATE = `Déclencheur : un salarié souhaite poser des congés.
+Salarié : saisir la demande de congés dans l'outil RH
+Manager : examiner la demande
+Si la demande est acceptée : RH : vérifier le solde de congés
+Sinon : Manager : informer le salarié du refus
+RH : enregistrer les congés
+Système : envoyer la confirmation au salarié
+Fin : les congés sont enregistrés.`;
 
 export default function InputPanel({
   doc,
@@ -71,9 +81,33 @@ export default function InputPanel({
           className="source-text"
           value={doc.sourceText}
           onChange={(e) => onDocChange({ sourceText: e.target.value })}
-          placeholder="Décrivez le processus en langage naturel : qui fait quoi, dans quel ordre, quelles décisions, que se passe-t-il en cas de refus…"
+          placeholder={"Une étape par ligne, de préférence « Acteur : action ».\nEx.\nClient : passer commande\nCommercial : vérifier le stock\nSi le stock est suffisant : Magasin : préparer la commande\nSinon : Commercial : prévenir le client\nComptabilité : envoyer la facture"}
         />
       </label>
+      {doc.sourceText.trim() && (
+        <p className="hint">
+          {(() => {
+            const n = splitSentences(doc.sourceText).length;
+            return n <= 1
+              ? "⚠ Une seule étape détectée : séparez les étapes (une par ligne, ou avec « puis », « ensuite », des points)."
+              : `${n} étapes ou décisions détectées dans le texte.`;
+          })()}
+        </p>
+      )}
+      <details className="more format-help">
+        <summary>Comment écrire le texte ?</summary>
+        <ul>
+          <li><strong>Une étape par ligne</strong> (ou par phrase), dans l'ordre chronologique.</li>
+          <li>Indiquez <strong>qui</strong> fait l'action : « Manager : valider la demande » ou « Le manager valide la demande ».</li>
+          <li>Décisions : « Si … : action » puis « Sinon : action ».</li>
+          <li>Exceptions et retours : « En cas de refus, le salarié corrige sa demande ».</li>
+          <li>Précisez le déclencheur (début) et le résultat attendu (fin).</li>
+          <li>Les textes libres fonctionnent aussi : l'IA posera des questions si quelque chose manque.</li>
+        </ul>
+        <button className="btn ghost small" type="button" onClick={() => onDocChange({ sourceText: TEMPLATE, title: doc.title || "Demande de congés" })}>
+          Insérer un modèle structuré
+        </button>
+      </details>
       <div className="row gap">
         <button className="btn ghost small" onClick={() => fileRef.current?.click()} type="button">
           Importer un document
